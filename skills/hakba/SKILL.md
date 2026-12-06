@@ -78,6 +78,8 @@ Knowledge の過去の版は Git 履歴に属する。Source・Output は異な�
 
 ## オントロジー
 
+オントロジーは任意。対象 Space と全祖先の `_knowledges/` に Turtle がある場合は、既存の定義の適用・保守に以下の規則が適用される。Turtle がない場合は通常の Knowledge・Output の規則だけを適用し、初回の構築はユーザーが明示的に依頼した場合に限る。Turtle を使っていない Markdown Knowledge では `ontology` を省略する。
+
 - **配置と継承**：対象 Space と全祖先の `_knowledges/` に属するすべての `.ttl` が、整理用サブディレクトリも含めて確認されている。接頭辞はファイル単位で解決し、完全な IRI で同一性を判断する。
 - **定義**：構築・拡張・レビュー・再構成の方法論は [ontology-building](https://github.com/mgillett43/ontology-skills/tree/main/plugins/ontology-building/skills/ontology-building) に従う。クラスやプロパティの記述には [Turtle の語彙](references/ontology.md) を適用する。
 - **承認**：Turtle は先頭行に単独の `# draft: false` があるときだけ承認済みとする。先頭のコメントヘッダーでの宣言の欠落・不正・重複は未承認。AI の新規作成・内容編集と同時に `# draft: true` にする。
@@ -98,7 +100,7 @@ ontology:
 ---
 ```
 
-用語の準拠は執筆者自身の記述に適用し、引用原文と引用した外部の定義は保持する。承認済みの定義がない用語にはオントロジー由来の制約は適用されない。Output の主張に必要な定義が未承認・未定義、構文エラー、または衝突により確認できない場合は、影響する箇所の判断を保留する。通常の文書作成では ontology-building の実行は不要。
+用語の準拠は執筆者自身の記述に適用し、引用原文と引用した外部の定義は保持する。承認済みの定義がない用語にはオントロジー由来の制約は適用されない。Output の主張がオントロジー上の定義に依存し、その定義を未承認・未定義、構文エラー、または衝突により確認できない場合は、影響する箇所の判断を保留する。通常の文書作成では ontology-building の実行は不要。
 
 ## 準拠例・違反例
 
