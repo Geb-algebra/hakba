@@ -1,5 +1,5 @@
 import * as path from 'node:path';
-import {parseDocument, isMap} from 'yaml';
+import {parseDocument, isMap, isScalar, isSeq} from 'yaml';
 import MarkdownIt from 'markdown-it';
 import * as fs from 'node:fs/promises';
 import {execFile} from 'node:child_process';
@@ -132,6 +132,37 @@ export function sharedLinkPrefix(root: string, origin: string, target: string): 
   return length;
 }
 const frontmatter = /^(\uFEFF?)---\r?\n((?:[^\n]*\n)*?)---[ \t]*(?:\r?\n|$)/;
+export interface FrontmatterValue {start: number; end: number}
+export function markdownDraftField(text: string): (FrontmatterValue & {draft: boolean}) | undefined {
+  const fm = frontmatter.exec(text);
+  if (!fm) return;
+  const metadata = parseDocument(fm[2]);
+  if (metadata.errors.length || !isMap(metadata.contents)) return;
+  const draft = metadata.get('draft', true);
+  if (!isScalar(draft) || typeof draft.value !== 'boolean' || !draft.range) return;
+  const offset = fm[0].indexOf('\n') + 1;
+  return {draft: draft.value, start: offset + draft.range[0], end: offset + draft.range[1]};
+}
+
+export function ontologyReferences(text: string) {
+  const fm = frontmatter.exec(text);
+  if (!fm) return [];
+  const metadata = parseDocument(fm[2]);
+  if (metadata.errors.length || !isMap(metadata.contents)) return [];
+  const refs = metadata.get('ontology', true);
+  if (!isSeq(refs)) return [];
+  const offset = fm[0].indexOf('\n') + 1;
+  return refs.items.flatMap(item => {
+    if (!isMap(item)) return [];
+    const target = item.get('path');
+    const version = item.get('version', true);
+    if (typeof target !== 'string' || path.extname(target).toLowerCase() !== '.ttl' ||
+        !isScalar(version) || typeof version.value !== 'number' ||
+        !Number.isSafeInteger(version.value) || version.value < 1 || !version.range) return [];
+    return [{target, version: version.value, start: offset + version.range[0], end: offset + version.range[1]}];
+  });
+}
+
 export function isDraft(text: string): boolean {
   const fm = frontmatter.exec(text);
   if (!fm) return false;

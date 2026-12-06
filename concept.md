@@ -190,15 +190,15 @@ knowledge-base/
 
 ここからの内容は絶対に守りたい原則ではないので改変して良い。
 
-### markdown
+### Knowledge の記述形式
 
-**knowledgeファイルはmarkdownで記述する。**
+**Knowledge は Markdown で記述する。オントロジーは Turtle で記述する。**
 
 SourceおよびOutputは任意の形式で良い。
 
 ### メタデータ
 
-**Knowledge markdownには、frontmatterにdraftステータスを記述する。**
+**Markdown Knowledge の draft 状態は frontmatter に、Turtle Knowledge の draft 状態は先頭行のコメントに記述する。**
 
 ### Space名
 

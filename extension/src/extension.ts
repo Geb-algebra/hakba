@@ -2,6 +2,8 @@ import * as vscode from 'vscode';
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import * as core from './core';
+import {approvedTurtle, approveTurtle, parseTurtle, turtleDraftField, turtleVersion} from './ontology';
+import {ontologyView} from './ontology-view';
 const markdown = {language:'markdown', scheme:'file'};
 export function activate(context: vscode.ExtensionContext): void {
   const events = new vscode.EventEmitter<void>();
@@ -36,10 +38,30 @@ export function activate(context: vscode.ExtensionContext): void {
             missing.push(diagnostic);
           }
         }));
-      } catch { /* Documents outside Git repositories have no HAKBa links. */ }
+        const revisions = new Map<string, Promise<number | undefined>>();
+        await Promise.all(core.ontologyReferences(document.getText()).map(async ref => {
+          let pending = revisions.get(ref.target);
+          if (!pending) {
+            pending = core.resolveTarget(root, ref.target)
+              .then(file => fs.readFile(file, 'utf8'))
+              .then(text => approvedTurtle(text) ? turtleVersion(text) : undefined)
+              .catch(() => undefined);
+            revisions.set(ref.target, pending);
+          }
+          const current = await pending;
+          if (current === undefined || current <= ref.version) return;
+          const range = new vscode.Range(document.positionAt(ref.start), document.positionAt(ref.end));
+          const diagnostic = new vscode.Diagnostic(range,
+            `Outdated ontology: ${ref.target} uses version ${ref.version}; current approved version is ${current}.`,
+            vscode.DiagnosticSeverity.Warning);
+          diagnostic.source = 'HAKBa';
+          diagnostic.code = 'outdated-ontology';
+          missing.push(diagnostic);
+        }));
+      } catch { /* Documents outside Git repositories have no HAKBa diagnostics. */ }
       if (revision !== linkRevision || document.version !== version || document.isClosed) return;
       diagnostics.set(document.uri, missing);
-      editor.setDecorations(missingLinkStyle, missing.map(item => item.range));
+      editor.setDecorations(missingLinkStyle, missing.filter(item => !item.code).map(item => item.range));
       editor.setDecorations(sharedLinkStyle, shared);
     }));
   }
@@ -47,23 +69,27 @@ export function activate(context: vscode.ExtensionContext): void {
   context.subscriptions.push(diagnostics, missingLinkStyle, sharedLinkStyle, linkWatcher,
     linkWatcher.onDidCreate(() => {void refreshLinks();}),
     linkWatcher.onDidDelete(() => {void refreshLinks();}),
+    linkWatcher.onDidChange(uri => {if (/\.ttl$/i.test(uri.fsPath)) void refreshLinks();}),
+    vscode.workspace.onDidSaveTextDocument(doc => {if (/\.ttl$/i.test(doc.fileName)) void refreshLinks();}),
     vscode.window.onDidChangeVisibleTextEditors(() => {void refreshLinks();}),
     vscode.workspace.onDidChangeTextDocument(() => {void refreshLinks();}),
     vscode.workspace.onDidCloseTextDocument(document => diagnostics.delete(document.uri)));
   const draftChanges = new vscode.EventEmitter<vscode.Uri>();
   const isMarkdownFile = (uri: vscode.Uri) => uri.scheme === 'file' && path.extname(uri.fsPath).toLowerCase() === '.md';
+  const isTurtleFile = (uri: vscode.Uri) => uri.scheme === 'file' && path.extname(uri.fsPath).toLowerCase() === '.ttl';
   const refreshDraft = (uri: vscode.Uri) => {
-    if (isMarkdownFile(uri)) draftChanges.fire(uri);
+    if (isMarkdownFile(uri) || isTurtleFile(uri)) draftChanges.fire(uri);
   };
   context.subscriptions.push(
     draftChanges,
     vscode.window.registerFileDecorationProvider({
       onDidChangeFileDecorations:draftChanges.event,
       async provideFileDecoration(uri, token) {
-        if (!isMarkdownFile(uri)) return;
+        const turtle = isTurtleFile(uri);
+        if (!isMarkdownFile(uri) && (!turtle || !uri.fsPath.split(path.sep).includes('_knowledges'))) return;
         const document = vscode.workspace.textDocuments.find(doc => doc.uri.toString() === uri.toString());
         const text = document?.getText() ?? await fs.readFile(uri.fsPath, 'utf8').catch(() => undefined);
-        if (token.isCancellationRequested || text === undefined || !core.isDraft(text)) return;
+        if (token.isCancellationRequested || text === undefined || !(turtle ? !approvedTurtle(text) : core.isDraft(text))) return;
         return new vscode.FileDecoration('D', 'Draft', new vscode.ThemeColor('list.warningForeground'));
       }
     }),
@@ -240,20 +266,65 @@ export function activate(context: vscode.ExtensionContext): void {
     const rel = path.posix.join(path.posix.dirname(target), filename);
     await open(await core.createMarkdown(root, rel, false));
   });
+  command('hakba.showOntology', ontologyView(context, location));
   command('hakba.approve', async (uri?: vscode.Uri) => {
     const {root, selected} = await location(uri);
     await core.resolveTarget(root, path.relative(root, selected).split(path.sep).join('/'));
-    if (core.category(root, selected) !== '_knowledges' || path.extname(selected) !== '.md') throw new Error('Select a Knowledge Markdown file.');
-    const document = await vscode.workspace.openTextDocument(vscode.Uri.file(selected));
+    const file = vscode.Uri.file(selected);
+    const turtle = isTurtleFile(file);
+    if (core.category(root, selected) !== '_knowledges' || (!isMarkdownFile(file) && !turtle)) {
+      throw new Error('Select a Knowledge Markdown or Turtle file.');
+    }
+    const document = await vscode.workspace.openTextDocument(file);
+    const version = document.version;
+    const text = document.getText();
+    if (turtle) parseTurtle(text, selected);
     await vscode.window.showTextDocument(document);
     const choice = await vscode.window.showWarningMessage('Approve this entire Knowledge as your own understanding, interpretation, and judgment?', {modal:true}, 'Approve');
     if (choice !== 'Approve') return;
-    const text = document.getText();
+    if (document.isClosed || document.version !== version) throw new Error('Knowledge changed during review. Review it again.');
     const edit = new vscode.WorkspaceEdit();
-    edit.replace(document.uri, new vscode.Range(document.positionAt(0), document.positionAt(text.length)), core.approve(text));
+    edit.replace(document.uri, new vscode.Range(document.positionAt(0), document.positionAt(text.length)), turtle ? approveTurtle(text) : core.approve(text));
     if (!await vscode.workspace.applyEdit(edit)) throw new Error('Could not update the approval status.');
-    await document.save();
+    if (!await document.save()) throw new Error('Could not save the approval status.');
   });
+  command('hakba.toggleDraft', async (uri: vscode.Uri, version: number) => {
+    const {root, selected} = await location(uri);
+    await core.resolveTarget(root, path.relative(root, selected).split(path.sep).join('/'));
+    if (core.category(root, selected) !== '_knowledges' || (!isMarkdownFile(uri) && !isTurtleFile(uri))) return;
+    const document = await vscode.workspace.openTextDocument(uri);
+    if (document.version !== version) return;
+    const text = document.getText();
+    const turtle = isTurtleFile(uri);
+    const field = turtle ? turtleDraftField(text) : core.markdownDraftField(text);
+    if (!field) return;
+    if (turtle && field.draft) parseTurtle(text, selected);
+    const edit = new vscode.WorkspaceEdit();
+    const range = new vscode.Range(document.positionAt(field.start), document.positionAt(field.end));
+    edit.replace(uri, range, String(!field.draft));
+    if (!await vscode.workspace.applyEdit(edit)) throw new Error('Could not update the draft status.');
+    if (!await document.save()) throw new Error('Could not save the draft status.');
+  });
+
+  context.subscriptions.push(vscode.languages.registerCodeLensProvider(
+    [markdown, {scheme: 'file', pattern: '**/*.[tT][tT][lL]'}], {
+      async provideCodeLenses(document, token) {
+        if (!document.uri.fsPath.split(path.sep).includes('_knowledges')) return [];
+        const version = document.version;
+        const text = document.getText();
+        const field = isTurtleFile(document.uri) ? turtleDraftField(text) : core.markdownDraftField(text);
+        if (!field) return [];
+        const root = await core.repository(document.uri.fsPath).catch(() => undefined);
+        if (!root || core.category(root, document.uri.fsPath) !== '_knowledges' ||
+            token.isCancellationRequested || document.version !== version) return [];
+        const range = new vscode.Range(document.positionAt(field.start), document.positionAt(field.end));
+        return [new vscode.CodeLens(range, {
+          title: field.draft ? 'Approve this Knowledge' : 'Mark as draft',
+          command: 'hakba.toggleDraft',
+          arguments: [document.uri, version]
+        })];
+      }
+    }));
   command('hakba.refreshDates', async () => refresh());
   context.subscriptions.push(events, vscode.languages.registerCodeLensProvider(markdown, {
     onDidChangeCodeLenses:events.event,

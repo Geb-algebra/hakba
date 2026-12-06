@@ -5,6 +5,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {parse} from 'yaml';
 import * as core from '../src/core';
+import {approvedTurtle, approveTurtle, loadOntology, parseTurtle, turtleDraftField, turtleVersion} from '../src/ontology';
 async function fixture(fn:(root:string)=>Promise<void>) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(),'hakba-'));
   try {await core.git(root,['init','-b','main']);await core.git(root,['config','user.email','test@example.invalid']);await core.git(root,['config','user.name','Test']);await fn(root);}
@@ -146,3 +147,62 @@ test('Knowledge directory suggestions include empty nested folders only in the c
   assert.equal(await core.nearestSpace(root, file), root);
   assert.match(await fs.readFile(file, 'utf8'), /draft: true/);
 }));
+
+test('Turtle approval requires one valid header and preserves the Turtle body', () => {
+  const body = '<urn:test:Term> a <http://www.w3.org/2002/07/owl#Class> .\r\n';
+  for (const header of ['', '# draft: true\r\n', '# draft: "false"\r\n', '# draft: false\r\n# draft: true\r\n']) {
+    assert.equal(approvedTurtle(header + body), false);
+    const approved = approveTurtle(header + body);
+    assert.equal(approved, '# draft: false\r\n' + body);
+    assert.equal(approvedTurtle(approved), true);
+    assert.equal(parseTurtle(approved, '/test.ttl').length, 1);
+  }
+  assert.throws(() => parseTurtle('invalid Turtle', '/test.ttl'));
+});
+
+test('Space ontology merges approved ancestors by IRI and isolates drafts and parse errors', () => fixture(async root => {
+  const child = path.join(root, 'child');
+  const nested = path.join(child, 'nested');
+  const sibling = path.join(root, 'sibling');
+  const grandchild = path.join(nested, 'grandchild');
+  for (const space of [root, nested, sibling, grandchild]) await core.initializeSpace(space);
+  const common = '@prefix owl: <http://www.w3.org/2002/07/owl#> .\n';
+  const parentTerm = '<urn:parent:Term>';
+  await fs.mkdir(path.join(root, '_knowledges/group'));
+  await fs.writeFile(path.join(root, '_knowledges/group/parent.ttl'),
+    '# draft: false\n' + common + '@prefix : <urn:parent:> .\n:Term a owl:Class .\n');
+  await fs.writeFile(path.join(nested, '_knowledges/local.ttl'),
+    '# draft: false\n' + common + '@prefix : <urn:child:> .\n' +
+    '@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n' +
+    ':Term a owl:Class; rdfs:subClassOf ' + parentTerm + ' .\n');
+  await fs.writeFile(path.join(nested, '_knowledges/draft.ttl'),
+    common + '<urn:child:Draft> a owl:Class .\n');
+  await fs.writeFile(path.join(nested, '_knowledges/broken.ttl'), 'invalid Turtle');
+  for (const space of [sibling, grandchild]) {
+    await fs.writeFile(path.join(space, '_knowledges/unrelated.ttl'),
+      '# draft: false\n' + common + '<urn:unrelated:Term> a owl:Class .\n');
+  }
+  const data = await loadOntology(root, nested);
+  assert.equal(data.space, 'child/nested');
+  assert.deepEqual(data.approved.nodes.map(node => node.id), ['urn:parent:Term', 'urn:child:Term']);
+  assert.deepEqual(data.all.nodes.map(node => node.id).sort(), ['urn:child:Draft', 'urn:child:Term', 'urn:parent:Term']);
+  assert.deepEqual(data.approved.edges.map(({source, target}) => [source, target]), [['urn:child:Term', 'urn:parent:Term']]);
+  assert.deepEqual(data.errors.map(error => error.file), ['child/nested/_knowledges/broken.ttl']);
+}));
+
+test('ontology versions and draft controls only read valid header fields', () => {
+  const markdown = '\uFEFF---\r\ndraft: true # pending\r\nontology:\r\n  - path: _knowledges/terms.ttl\r\n    version: 2\r\n  - path: other.md\r\n    version: 1\r\n---\r\ndraft: false';
+  const [reference] = core.ontologyReferences(markdown);
+  assert.equal(core.ontologyReferences(markdown).length, 1);
+  assert.equal(reference.target, '_knowledges/terms.ttl');
+  assert.equal(reference.version, 2);
+  assert.equal(markdown.slice(reference.start, reference.end), '2');
+  const draft = core.markdownDraftField(markdown)!;
+  assert.equal(draft.draft, true);
+  assert.equal(markdown.slice(draft.start, draft.end), 'true');
+  assert.equal(core.markdownDraftField('---\ndraft: "false"\n---\n'), undefined);
+  assert.equal(turtleVersion('# draft: true\n# version: 7\n<urn:a> <urn:b> <urn:c> .\n# version: 5'), 7);
+  assert.equal(turtleVersion('# version: 7\n# version: 5'), undefined);
+  assert.equal(turtleDraftField('# draft: true\n# draft: false'), undefined);
+  assert.deepEqual(turtleDraftField('# draft: false\n# version: 3'), {draft: false, start: 9, end: 14});
+});

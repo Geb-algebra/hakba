@@ -11,7 +11,8 @@ A VS Code extension for Human-AI Knowledge Bases. Manage human-approved Knowledg
 - Missing wiki links shown in the theme’s warning color with a warning underline; updates when files are created or deleted
 - Create missing Markdown files with category-specific templates
 - Initialize Spaces and create child Spaces or classified Markdown files
-- Explicitly approve Knowledge (`draft: false`)
+- Explicitly approve Markdown or Turtle Knowledge
+- Explore the current Space and its ancestors in an interactive ontology graph
 - Display Git creation and update dates with CodeLens
 
 ## Quick start
@@ -34,6 +35,14 @@ Knowledge names accept relative paths such as `topic/subtopic/note`; missing dir
 The active file identifies the working Space, but does not determine where Knowledge belongs: always reconsider ancestor placement. When general knowledge and case-specific material coexist, split out coherent portions that can be generalized and have reusable value, placing the general Knowledge in the highest valid and useful ancestor Space. Line-by-line fragmentation is not required. The extension provides placement guidance; content assessment and splitting remain with the author or agent skill.
 
 Knowledge created with Create Classified Markdown starts with `draft: false`. Knowledge created from a link starts with `draft: true`. The Explorer shows a warning color and a `D` badge on Markdown files with `draft: true`. After reviewing a draft, use `HAKBa: Approve Current Knowledge`. Manual edits preserve approval status. Use the toolkit’s HAKBa agent skill to mark AI edits as drafts.
+
+## Space ontology
+
+Save Turtle files in `_knowledges/` and run `HAKBa: Show Space Ontology` from the command palette or Explorer. The graph follows the active file’s Space and shows the definitions from that Space and its ancestors. Hover over a node to inspect its statements and open their source files. Use **Include drafts** to review unapproved definitions.
+
+Turtle files use a first-line `# draft: true` or `# draft: false` comment. After reviewing the file, use `HAKBa: Approve Current Knowledge` to approve it.
+
+Turtle files record a positive integer version in the header as `# version: 1`. Markdown frontmatter can record the versions it used under `ontology`, as a list of `path` and `version` pairs. Paths are relative to the Git root. HAKBa warns on a recorded version when the saved, approved Turtle file has a newer version. Use the CodeLens next to a valid `draft` field to approve or mark the Knowledge as draft in one click.
 
 ## Requirements and limits
 

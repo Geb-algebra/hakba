@@ -13,7 +13,7 @@ npm run check
 npm test
 npm run test:integration
 npm run package
-code --install-extension hakba-0.1.4.vsix
+code --install-extension hakba-0.1.6.vsix
 ```
 
 Linux の画面がない環境では `xvfb-run -a npm run test:integration` を使います。Integration テストは初回に VSCode をダウンロードします。既存のテスト用デスクトップ VSCode は `HAKBA_VSCODE_EXECUTABLE` で指定できます。
@@ -86,6 +86,12 @@ Markdown の先頭の CodeLens に Git の作成日・更新日を表示しま�
 Codex では `$hakba`、Claude Code では `/hakba`、または HAKBa での管理を依頼して利用します。skill の本体は特定 agent の API に依存しません。HAKBa の skill は [composable-skill-design](.agents/skills/composable-skill-design/SKILL.md) に沿った Context Skill で、分類・参照範囲・承認・保守の規則と不変条件を提供します。作業の目的・成果・手順・報告方法は、ユーザーの依頼や併用する Process Skill が定めます。特定の Process Skill への依存はありません。
 
 Output の根拠にできるのは、自身と祖先の Context・承認済み Knowledge のみです。Source、draft、兄弟・子孫 Space の Knowledge を直接使いません。AI の Knowledge 編集は必ず draft に戻し、ユーザーによる対象内容の明示的な承認を経て Output に利用します。
+
+## オントロジーと文書作成
+
+たとえば「この Space の資料から概念体系を構築し、承認後に報告書を作成して」と依頼します。構築には [ontology-building Skill](https://github.com/mgillett43/ontology-skills/tree/main/plugins/ontology-building/skills/ontology-building) を導入してください。Turtle は `_knowledges/` に置き、`HAKBa: Approve Current Knowledge` で内容全体を承認すると Output の根拠にできます。
+
+`HAKBa: Show Space Ontology` で現在の Space と祖先の定義を表示します。ノードにホバーすると定義と出所を確認できます。保存済みの承認済み Turtle が初期表示の対象で、未承認の定義は切り替えで表示できます。
 
 ## Marketplace 公開準備
 

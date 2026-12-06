@@ -2,7 +2,7 @@
   "name": "hakba",
   "displayName": "HAKBa",
   "description": "Space-based human-approved knowledge management with repository-relative wiki links.",
-  "version": "0.1.4",
+  "version": "0.1.6",
   "publisher": "geb-algebra",
   "repository": "https://github.com/Geb-algebra/hakba",
   "license": "MIT",
@@ -21,7 +21,9 @@
   "icon": "media/icon.png",
   "main": "./out/src/extension.js",
   "activationEvents": [
-    "onLanguage:markdown"
+    "onLanguage:markdown",
+    "onLanguage:turtle",
+    "workspaceContains:**/_knowledges/**/*.ttl"
   ],
   "capabilities": {
     "untrustedWorkspaces": {
@@ -30,12 +32,13 @@
     "virtualWorkspaces": false
   },
   "scripts": {
-    "compile": "tsc -p .",
-    "bundle": "bun build ./src/extension.ts --target=node --format=cjs --external=vscode --outfile=out/src/extension.js",
+    "compile": "tsc -p . && bun run bundle:webview",
+    "bundle": "bun build ./src/extension.ts --target=node --format=cjs --external=vscode --outfile=out/src/extension.js --metafile=out/extension-build.json && bun run bundle:webview && node scripts/bundle-notices.cjs",
     "check": "tsc -p . --noEmit",
     "test": "bun run compile && node --test out/test/core.test.js",
     "test:integration": "bun run compile && node test/run-integration.cjs",
-    "package": "bun run test && bun run bundle && vsce package --no-dependencies --allow-missing-repository"
+    "package": "bun run test && bun run bundle && vsce package --no-dependencies --allow-missing-repository",
+    "bundle:webview": "bun build ./webview/ontology.ts --target=browser --format=iife --outfile=out/ontology-view.js --metafile=out/webview-build.json"
   },
   "contributes": {
     "commands": [
@@ -58,6 +61,10 @@
       {
         "command": "hakba.refreshDates",
         "title": "HAKBa: Refresh Git Dates"
+      },
+      {
+        "command": "hakba.showOntology",
+        "title": "HAKBa: Show Space Ontology"
       }
     ],
     "menus": {
@@ -79,7 +86,12 @@
         },
         {
           "command": "hakba.approve",
-          "when": "resourceExtname == .md",
+          "when": "resourceScheme == file && resourceExtname =~ /\\.(md|ttl)$/i",
+          "group": "hakba"
+        },
+        {
+          "command": "hakba.showOntology",
+          "when": "resourceScheme == file",
           "group": "hakba"
         }
       ]
@@ -87,6 +99,7 @@
   },
   "devDependencies": {
     "@types/markdown-it": "^14.2.0",
+    "@types/n3": "^1.26.6",
     "@types/node": "^22.0.0",
     "@types/vscode": "^1.95.0",
     "@vscode/test-electron": "^2.5.0",
@@ -94,7 +107,9 @@
     "typescript": "^5.7.0"
   },
   "dependencies": {
+    "cytoscape": "^3.35.0",
     "markdown-it": "^14.3.3",
+    "n3": "^2.13.12",
     "yaml": "^2.8.0"
   },
   "extensionKind": [
