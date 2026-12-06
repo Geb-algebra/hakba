@@ -89,7 +89,7 @@ Output の根拠にできるのは、自身と祖先の Context・承認済み K
 
 ## オントロジーと文書作成
 
-たとえば「この Space の資料から概念体系を構築し、承認後に報告書を作成して」と依頼します。構築には [ontology-building Skill](https://github.com/mgillett43/ontology-skills/tree/main/plugins/ontology-building/skills/ontology-building) を導入してください。Turtle は `_knowledges/` に置き、`HAKBa: Approve Current Knowledge` で内容全体を承認すると Output の根拠にできます。
+たとえば「この Space の資料から概念体系を構築し、承認後に報告書を作成して」と依頼します。構築には専用 Skill の導入を推奨します。たとえば [ontology-skills](https://github.com/mgillett43/ontology-skills) の `ontology-building` が使えます。Turtle は `_knowledges/` に置き、`HAKBa: Approve Current Knowledge` で内容全体を承認すると Output の根拠にできます。
 
 `HAKBa: Show Space Ontology` で現在の Space と祖先の定義を表示します。ノードにホバーすると定義と出所を確認できます。保存済みの承認済み Turtle が初期表示の対象で、未承認の定義は切り替えで表示できます。
 
